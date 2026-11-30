@@ -664,10 +664,6 @@ bool SymbolCollector::handleDeclOccurrence(
   // occurrence inside the base-specifier.
   processRelations(ID, *ASTNode.OrigD, Relations);
 
-  bool even = false;
-  if (ND->getQualifiedNameAsString() == "Even")
-    even = true;
-
   if (auto *RD = dyn_cast<CXXRecordDecl>(D); RD && RD->hasDefinition())
     collectTemplatedInheritance(RD);
 
