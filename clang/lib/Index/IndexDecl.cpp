@@ -14,6 +14,7 @@
 #include "clang/AST/DeclVisitor.h"
 #include "clang/Index/IndexDataConsumer.h"
 #include "clang/Index/IndexSymbol.h"
+#include "llvm/Support/Casting.h"
 
 using namespace clang;
 using namespace index;
@@ -813,6 +814,9 @@ bool IndexingContext::indexDeclContext(const DeclContext *DC) {
 }
 
 bool IndexingContext::indexTopLevelDecl(const Decl *D) {
+  std::string name = "Filler";
+  if (auto *ND = llvm::dyn_cast<NamedDecl>(D))
+    name = ND->getNameAsString();
   if (!D || D->getLocation().isInvalid())
     return true;
 

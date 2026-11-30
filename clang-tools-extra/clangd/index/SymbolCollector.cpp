@@ -31,6 +31,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DeclarationName.h"
 #include "clang/AST/Expr.h"
+#include "clang/AST/TypeBase.h"
 #include "clang/Basic/FileEntry.h"
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/SourceLocation.h"
@@ -663,6 +664,13 @@ bool SymbolCollector::handleDeclOccurrence(
   // occurrence inside the base-specifier.
   processRelations(ID, *ASTNode.OrigD, Relations);
 
+  bool even = false;
+  if (ND->getQualifiedNameAsString() == "Even")
+    even = true;
+
+  if (auto *RD = dyn_cast<CXXRecordDecl>(D); RD && RD->hasDefinition())
+    collectTemplatedInheritance(RD);
+
   bool CollectRef = static_cast<bool>(Opts.RefFilter & toRefKind(Roles));
   // For now we only want the bare minimum of information for a class
   // instantiation such that we have symbols for the `BaseOf` relation.
@@ -889,18 +897,49 @@ void SymbolCollector::processRelations(
     //       in the index and find nothing, but that's a situation they
     //       probably need to handle for other reasons anyways.
     // We currently do (B) because it's simpler.
-    if (*RKind == RelationKind::BaseOf) {
+    if (*RKind == RelationKind::BaseOf)
       this->Relations.insert({ID, *RKind, ObjectID});
-      // If the Subject is a template, we also want a relation to the
-      // template instantiation (OrigD) to record inheritance chains.
-      if (const auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(&OrigD);
-          CTSD && !CTSD->isExplicitSpecialization()) {
-        auto OrigID = getSymbolIDCached(&OrigD);
-        if (OrigID)
-          this->Relations.insert({OrigID, *RKind, ObjectID});
-      }
-    } else if (*RKind == RelationKind::OverriddenBy)
+    else if (*RKind == RelationKind::OverriddenBy)
       this->Relations.insert({ObjectID, *RKind, ID});
+  }
+}
+
+void SymbolCollector::collectTemplatedInheritance(const CXXRecordDecl *RD) {
+  auto ID = getSymbolIDCached(RD);
+  for (auto &Base : RD->bases()) {
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    auto asd = llvm::dyn_cast<TemplateTypeParmType>(Base.getType());
+    if (asd) {
+      std::string name = Base.getType().getAsString();
+    }
+    if (!BaseRD)
+      continue;
+    auto *CTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
+    if (!CTSD)
+      continue;
+    auto BaseID = getSymbolIDCached(BaseRD);
+    this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
+    auto *BasicSymbol = addDeclaration(*CTSD, getSymbolIDCached(CTSD), false);
+    addDefinition(*CTSD, *BasicSymbol, true);
+    collectDeepInheritance(CTSD);
+  }
+}
+
+void SymbolCollector::collectDeepInheritance(
+    const ClassTemplateSpecializationDecl *CTSD) {
+  auto ID = getSymbolIDCached(CTSD);
+  for (auto &Base : CTSD->bases()) {
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    if (!BaseRD)
+      continue;
+    auto BaseID = getSymbolIDCached(BaseRD);
+    this->Relations.insert({BaseID, RelationKind::BaseOf, ID});
+    auto *CTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
+    if (!CTSD)
+      continue;
+    auto *BasicSymbol = addDeclaration(*CTSD, getSymbolIDCached(CTSD), false);
+    addDefinition(*CTSD, *BasicSymbol, true);
+    collectDeepInheritance(CTSD);
   }
 }
 
@@ -1098,6 +1137,10 @@ const Symbol *SymbolCollector::addDeclaration(const NamedDecl &ND, SymbolID ID,
   shouldIndexFile(FID);
   if (auto DeclLoc = getTokenLocation(Loc))
     S.CanonicalDeclaration = *DeclLoc;
+  if (auto const *CTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(&ND)){
+    if (auto IL = CTSD->getPointOfInstantiation(); IL.isValid())
+      S.CanonicalDeclaration = *getTokenLocation(CTSD->getPointOfInstantiation());
+  }
 
   S.Origin = Opts.Origin;
   if (ND.getAvailability() == AR_Deprecated)

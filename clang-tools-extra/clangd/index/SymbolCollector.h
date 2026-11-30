@@ -171,6 +171,8 @@ private:
                      bool SkipDocCheck);
   void processRelations(const SymbolID &ID, const Decl &OrigD,
                         ArrayRef<index::SymbolRelation> Relations);
+  void collectTemplatedInheritance(const CXXRecordDecl *RD);
+  void collectDeepInheritance(const ClassTemplateSpecializationDecl *CTSD);
 
   std::optional<SymbolLocation> getTokenLocation(SourceLocation TokLoc);
 
