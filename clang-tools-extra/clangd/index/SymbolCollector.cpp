@@ -907,11 +907,16 @@ void SymbolCollector::processRelations(
 void SymbolCollector::collectTemplatedInheritance(const CXXRecordDecl *RD) {
   auto ID = getSymbolIDCached(RD);
   for (auto &Base : RD->bases()) {
-    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
-    auto asd = llvm::dyn_cast<TemplateTypeParmType>(Base.getType());
-    if (asd) {
-      std::string name = Base.getType().getAsString();
+    const auto *type = llvm::dyn_cast<TemplateSpecializationType>(Base.getType());
+    if (type) {
+      auto desugared = type->desugar();
+      auto *recordtype = llvm::dyn_cast<RecordType>(desugared);
+      if (recordtype) {
+        auto *decl = recordtype->getDecl();
+        std::string hi;
+      }
     }
+    auto *BaseRD = Base.getType()->getAsCXXRecordDecl();
     if (!BaseRD)
       continue;
     auto *CTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(BaseRD);
